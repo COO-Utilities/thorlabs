@@ -1,7 +1,7 @@
 #! @KPYTHON3@
 """ Thorlabs FW102C controller class """
 
-from errno import ETIMEDOUT, EISCONN
+from errno import EISCONN
 import socket
 import threading
 import time
@@ -161,8 +161,20 @@ class FilterWheelController(HardwareMotionBase):
             self.connect(self.host, self.port)
 
         retries = 3
-        reply = ''
+        reply = b''
         send_command = f"{command}\r".encode('utf-8')
+        delimiter = b'>'
+
+        if 'pos=' in command:
+            # The next response will wait
+            # until the filter wheel is
+            # actually in position.
+            timeout = 5
+        elif command == 'save':
+            # Saving blocks until the EEPROM write completes
+            timeout = 5
+        else:
+            timeout = 1
 
         while retries > 0:
             self.report_info(f"sending command {send_command}")
@@ -174,55 +186,31 @@ class FilterWheelController(HardwareMotionBase):
                     f"Failed to send command, re-opening socket, {retries} retries "
                     f"remaining")
                 self.disconnect()
-                try:
-                    self.connect(self.host, self.port)
-                except OSError:
+                self.connect(self.host, self.port)
+                if not self.is_connected():
                     self.report_error('Could not reconnect to controller, aborting')
                     return None
                 retries -= 1
                 continue
 
-            # Wait for a reply.
-            delimiter = b'>'
+            # Wait for a complete reply (ending in the '>' prompt). Each recv is
+            # bounded by the time left, so a silent controller cannot block forever.
+            reply = self._wait_for_reply(delimiter, timeout)
 
-            if 'pos=' in command:
-                # The next response will wait
-                # until the filter wheel is
-                # actually in position.
-                timeout = 5
-            elif command == 'save':
-                # Saving blocks until the EEPROM write completes
-                timeout = 5
-            else:
-                timeout = 1
-
-            start = time.time()
-            time.sleep(0.1)
-            reply = self.socket.recv(1024)
-            while delimiter not in reply and time.time() - start < timeout:
-                try:
-                    reply += self.socket.recv(1024)
-                    self.report_info(f"reply: {reply}")
-                except OSError as e:
-                    if e.errno == ETIMEDOUT:
-                        reply = ''
-                time.sleep(0.1)
-
-            if reply == '':
-                # Don't log here, because it happens a lot when the controller
-                # is unresponsive. Just try again.
+            if delimiter not in reply:
+                # No reply, or only part of one. Don't log here, because it
+                # happens a lot when the controller is unresponsive. Drop any
+                # partial reply so it cannot pollute the next one, and try again.
                 retries -= 1
+                self._clear_socket()
                 continue
             break
-
-        if isinstance(reply, str):
-            reply = reply.strip()
-        else:
-            reply = reply.decode('utf-8')
 
         if retries <= 0:
             self.report_error("Failed to send command.")
             raise RuntimeError('unable to successfully issue command: ' + repr(command))
+
+        reply = reply.decode('utf-8')
 
         # For a command with a reply, the response always looks like:
         #
@@ -247,6 +235,38 @@ class FilterWheelController(HardwareMotionBase):
 
         return None
 
+    def _wait_for_reply(self, delimiter: bytes, timeout: float) -> bytes:
+        """ Read from the socket until the delimiter arrives or time runs out.
+
+        :param delimiter: Bytes that end a complete reply.
+        :param timeout: Float, seconds to wait for the whole reply.
+        :return: Whatever was received; may be empty or incomplete.
+
+        """
+        reply = b''
+        start = time.time()
+        time.sleep(0.1)
+        try:
+            while delimiter not in reply:
+                remaining = timeout - (time.time() - start)
+                if remaining <= 0:
+                    break
+                self.socket.settimeout(remaining)
+                try:
+                    chunk = self.socket.recv(1024)
+                except OSError:
+                    # Timed out (socket.timeout / ETIMEDOUT) or the read failed
+                    break
+                if not chunk:
+                    # The controller closed the connection
+                    break
+                reply += chunk
+                self.report_info(f"reply: {reply}")
+        finally:
+            # Back to plain blocking mode for everything else
+            self.socket.settimeout(None)
+        return reply
+
     def _set_pcount(self, pcount:int) -> bool:
         """ Set the pcount of the filter wheel.
         :param pcount: Int, pcount to set.
@@ -254,7 +274,7 @@ class FilterWheelController(HardwareMotionBase):
         self._send_command(f'pcount={pcount}')
         time.sleep(0.1)
         reply = self._send_command("pcount?")
-        if reply != pcount:
+        if reply != str(pcount):
             self.report_error(f"pcount not set: {pcount}")
             return False
         self.report_info(f"pcount set: {pcount}")
