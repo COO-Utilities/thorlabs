@@ -1,5 +1,3 @@
-from ppc102 import Ppc102Controller
-
 # Thorlabs_controllers
 
 Low-level Python modules to send commands to Thorlabs motion controllers.
@@ -87,6 +85,10 @@ Unit tests are located in `tests/` directory.
 
 TODO: Make "Mock test" for PPC102 get_pos and get_status which threw errors and was removed. 
     Assumed to be due to the byte and int convertion
+
+A plain `pytest` runs only the unit tests, which mock the socket and need no hardware.
+The connection and functionality tests need a controller at the address set in their test files,
+so they are deselected unless you ask for them with `-m`.
 
 To run tests from the project root based on what you need:
 Software check:
