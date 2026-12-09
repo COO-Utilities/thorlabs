@@ -32,13 +32,18 @@ dev = [
 ]
 
 [tool.pytest.ini_options]
+pythonpath = [
+    "."
+]
 testpaths = ["tests"]
+# default and functional tests need connected hardware; select them with -m
+addopts = "-m 'not default and not functional'"
 markers = [
-    "default: marks tests as default run set",
-    "unit: marks tests as unit tests",
-    "functional: marks tests as functional tests",
+    "default: connection tests; need connected hardware",
+    "unit: unit tests against a mocked socket",
+    "functional: functionality tests; need connected hardware",
 ]
 
-[tool.setuptools.packages.find]
-# find packages under the "thorlabs" namespace
-include = ["ppc102", "fw102c"]
+[tool.setuptools]
+# fw102c and ppc102 are single-file modules, not packages
+py-modules = ["fw102c", "ppc102"]
