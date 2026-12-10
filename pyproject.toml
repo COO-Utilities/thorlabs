@@ -1,10 +1,11 @@
 [build-system] 
-requires = ["setuptools>=75"]
+requires = ["setuptools>=75", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "thorlabs"
-version = "0.1.0"
+# Version is taken from the latest git tag (e.g. v1.0.0) by setuptools-scm.
+dynamic = ["version"]
 description = "A collection of Python interfaces for communicating with HISPEC FEI components, including Filter Wheel and Gimbal Mount Control."
 authors = [
     { name = "Elijah Anakalea-Buckley", email = "elijahab@caltech.edu" }
@@ -47,3 +48,6 @@ markers = [
 [tool.setuptools]
 # fw102c and ppc102 are single-file modules, not packages
 py-modules = ["fw102c", "ppc102"]
+
+[tool.setuptools_scm]
+# Empty section enables setuptools-scm; the version comes from git tags.
