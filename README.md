@@ -1,5 +1,7 @@
 # Thorlabs_controllers
 
+[![TeamCity](https://img.shields.io/github/checks-status/COO-Utilities/thorlabs/main?label=TeamCity)](http://plum.caltech.edu:8112/buildConfiguration/CooUtilities_thorlabs) [![version](https://img.shields.io/github/v/tag/COO-Utilities/thorlabs?sort=semver&label=version)](https://github.com/COO-Utilities/thorlabs/tags) ![python](https://img.shields.io/badge/python-%E2%89%A53.10-blue) <!-- teamcity-status -->
+
 Low-level Python modules to send commands to Thorlabs motion controllers.
 
 ## Currently Supported Models
